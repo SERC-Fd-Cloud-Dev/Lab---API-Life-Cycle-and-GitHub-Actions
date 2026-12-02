@@ -1,214 +1,141 @@
-<!--
-EXERCISE AUTHORING TEMPLATE — not ready for student release.
-Replace every [square-bracketed placeholder] with exercise-specific, verified
-instructions. Remove this note when the exercise is ready. Do not include
-staff Copilot authoring prompts or instructor solutions in this file.
--->
+# Exercise 1 — Organise and evolve an API
 
-# Exercise 1 — [Descriptive, action-oriented title]
+The Campus Room Booking API serves a mobile app, reception and digital signage. Add a second representation while those clients continue to receive the original response.
 
-[In 2–3 sentences, explain the scenario, what the learner will do and why
-the technique matters for cloud development. Use a teaching-only scenario,
-separate from assessed project scenarios.]
+**Time** 40 minutes (25 guided/supported, 15 independent)  
+**Work** Individual, with a peer check if available  
+**Prerequisites** FastAPI routes, Pydantic models, HTTP status codes, pytest and Git branches  
+**Starting point** The room lab starter on `main` in your own lab repository  
+**Outcome** Both API versions work over the same room service, with tests and a migration note.
 
-**Estimated time:** [XX minutes, including setup, checks and reflection]  
-**Work:** Individual  
-**Prerequisites:** [Specific prior knowledge or earlier exercise, if any]  
-**Starting point:** [Repository branch/tag and expected starter files]  
-**What you will produce:** [Observable artefact or working behaviour]
-
-[Back to the lab overview](README.md)
+[Lab overview](README.md) · [Exercise 2](exercise-2.md)
 
 ## Learning outcomes
 
-By the end of this exercise, you should be able to:
-
-1. [Use an observable verb to state the main technique or skill.]
-2. [Describe what students should explain or verify.]
-3. [State the independent application they will demonstrate.]
+1. Explain what an existing consumer relies on and which changes could break it.
+2. Compose versioned FastAPI routers and keep version-specific schemas near the HTTP interface.
+3. Extend v2 and demonstrate that v1 still meets its contract.
 
 ## Before you start
 
 ### Key idea
 
-[Explain the essential concept here, using an accessible small example.
-Define unfamiliar terminology. Link to external reading only as an optional
-supplement: all information needed to finish the exercise must be here.]
+An `APIRouter` groups operations. `include_router` registers them with the application or another router. The router prefix combines with the decorator path to form the URL. Tags group operations in Swagger UI. A Pydantic response model describes and validates the public JSON. For example, a bare decorator `@router.get("/items/{item_id}")` in a router with prefix `/api/v3` exposes `/api/v3/items/{item_id}`.
 
-[If a diagram is essential, add a labelled Mermaid diagram and explain the
-relationships in text. Do not include a diagram that gives away Part 4.]
+```mermaid
+flowchart LR
+    V1["v1 routes and schema"] --> S["Shared room service"]
+    V2["v2 routes and schema"] --> S
+    S --> R["Room repository"]
+```
+
+Each version translates one shared room record into its own JSON. The service talks to the repository. It has no dependency on either public schema.
 
 ### Check your starting environment
 
-1. [Explain how to open the learner's own repository/Codespace or local clone.]
-2. [Identify the exact starting branch/tag and the files to inspect.]
-3. [State any tools, services, dependencies or accounts required.]
-4. [Provide the exact, **verified** commands to prepare the environment, if needed.
-   Explain what each does. Do not include real keys or passwords.]
+Open your own repository from the [lab overview](README.md). Start from the repository root with `app/` and `requirements.txt`. In a Codespace, use the existing environment. For local work, create and activate a virtual environment using Python 3.14 first.
 
-**Initial checkpoint**
+```sh
+python --version
+# Local only
+python -m venv .venv
+# Activate on macOS/Linux
+source .venv/bin/activate
+# On PowerShell instead: .venv\Scripts\Activate.ps1
+python -m pip install -r requirements.txt
+python -m pytest -q
+git status -sb
+```
 
-- **Run or inspect:** [Exact command or observable manual check.]
-- **Expected result:** [Verified observation; do not invent output.]
-- **Why this matters:** [What the observation confirms.]
-- **If it differs:** [First diagnostic step and recovery option.]
+**Initial checkpoint:** Expect Python 3.14, three passing starter tests and a clean `main` branch. These establish a working baseline before you move the routes. If imports fail, check `python --version`, the active environment and your current directory. See [Codespace help](README-codespace.md).
 
-> **Environment help:** See [Using your Cloud Development Codespace](README-codespace.md)
-> for information about the available editor, terminal and services. Any
-> exercise-specific setup must still be explained above.
+Create your working branch with `git switch -c week11-versioning`.
 
-## Part 1 — Guided walkthrough
+## Part 1 — Guided walkthrough (5 minutes)
 
-**Goal:** [A small example that demonstrates the technique without solving
-the final task.]
-
-1. **Understand:** [Explain what is about to happen and why.]
-2. **Predict:** [Ask students to predict an observable result.]
-3. **Do:** [Provide exact, verified steps and explain commands or supplied code.]
-4. **Observe:** [Ask students what they see and how it compares with the prediction.]
+1. Open `app/main.py`. Find the route module registration, its prefix and its tag. Predict the full URL for the decorator in `app/api/routes/rooms.py`.
+2. Trace the route’s import of `app/api/schemas/room.py` and the call into `app/services/room_service.py`. Find the repository fixture for room 12 and the optional building.
+3. Run `python -m uvicorn app.main:app --host 0.0.0.0 --port 8000` with the port kept private in Codespaces. Open `/docs` at the forwarded URL, or `http://localhost:8000/docs` locally.
 
 ### Checkpoint 1
 
-- **Check:** [Specific command, test or inspection.]
-- **Expected:** [Verified output or behaviour.]
-- **Explain:** [Question linking the result to the concept.]
-- **If stuck:** [Likely mistake and a useful first check.]
+Use Swagger UI to call `GET /api/v1/rooms/12`. Expect HTTP 200 and exactly:
 
-## Part 2 — Guided application
+```json
+{"id":12,"room":"A204","capacity":30,"available":true}
+```
 
-**Goal:** [Apply the walkthrough pattern to a small change.]
+Room 999 returns 404. Find the test that would fail if `room` changed to `room_number`.
 
-1. [Identify the file or resource students should modify.]
-2. [State the required change; leave one manageable decision to the student.]
-3. [Explain any new concept required for the change.]
+## Part 2 — Guided application (8 minutes)
+
+1. Move the existing route to `app/api/v1/routes/rooms.py` and the schema to `app/api/v1/schemas/room.py`. Add `__init__.py` to new Python packages. Update the route’s schema import.
+2. Create `app/api/v1/router.py`. Instantiate an `APIRouter` with prefix `/api/v1` and a v1 tag, import the resource router and include it. Leave the decorator path `/rooms/{room_id}`.
+3. Register the aggregator from `app/main.py` and remove the previous registration and obsolete modules. Add the prefix once.
 
 ### Checkpoint 2
 
-- **Check:** [How to run or inspect the change.]
-- **Expected:** [Observable result and acceptance criterion.]
-- **Explain:** [Why the change produced this result.]
-- **If stuck:** [What to inspect before attempting a fix.]
+Run `python -m pytest -q`. The three original tests still pass and the existing URL and JSON still work. If you get a 404, list paths in `/openapi.json` and compare the actual prefix with the expected one.
 
-## Part 3 — Supported practice
+## Part 3 — Supported practice (12 minutes)
 
-**Goal:** [A related problem that requires applying the technique with fewer
-step-by-step instructions.]
+Create `app/api/v2/router.py`, `app/api/v2/routes/rooms.py` and `app/api/v2/schemas/room.py` with the relevant package markers. Keep the v2 prefix and tag at the aggregator. Use the same room lookup. Keep the representation change in the v2 route/schema and handle missing rooms as in v1.
 
-**Requirements**
-
-- [Required behaviour or artefact.]
-- [A constraint that keeps the task manageable.]
-- [What students may and may not change.]
-
-**Suggested milestones:** [Two or three short progress checks, without a
-complete recipe.]
+| Request | Expected |
+| --- | --- |
+| `GET /api/v2/rooms/12` | `200` and `{"id":12,"room_number":"A204","capacity":30,"status":"available"}` |
+| `GET /api/v2/rooms/13` | `200` with `status` set to `"unavailable"` |
+| `GET /api/v2/rooms/999` | `404` |
 
 ### Checkpoint 3
 
-- **Check:** [Specific test or observation.]
-- **Expected:** [Behaviour-based success criteria.]
-- **Explain:** [Prompt requiring reasoning, not just a screenshot.]
-- **If stuck:** [Refer to the staged hints below.]
+Restart Uvicorn after changes. Try both versions in `/docs` and locate their different tags. Add a test in `tests/contract/test_v2_contract.py` using the supplied `client` fixture. Follow the v1 contract test pattern (request, status, JSON) and write assertions against the published v2 contract. Add an unavailable or missing-room test under `tests/integration/`.
 
-## Part 4 — Partially independent task (required)
+## Part 4 — Partially independent task (required, 15 minutes)
 
-**Challenge:** [A new, bounded variation using only techniques taught above.
-This is required core work, not the optional extension.]
+Extend v2 to return `building`. Room 12 has `"A"` and room 13 has an unknown building. Decide how your API represents an unknown building (omitted or `null`), document it and test it. Keep v1’s exact keys. Consider clients that reject new response fields.
 
-**Your task**
-
-- [State the outcome or behaviour students must achieve.]
-- [Identify the available starter material and permitted files.]
-- [State any constraints, including expected handling of unsuccessful cases.]
-- [Identify at least one meaningful choice the student must make and justify.]
-
-**Acceptance criteria**
-
-- [ ] [Specific observable behaviour or result.]
-- [ ] [Another checkable requirement, including an edge case where useful.]
-- [ ] [A brief explanation of the learner's choice and evidence.]
-
-**Verify your solution:** [Exact, verified command(s) or manual test, with
-expected observations and what to investigate if they differ.]
-
-Do not include a copy-ready solution here. Students should be able to use
-Parts 1–3, the key idea and the hints to finish independently.
+Mark the v1 GET operation deprecated and keep serving it. In `CHANGELOG.md` write a short consumer notice with affected URLs/fields, one mapping example, a hypothetical support period and retirement date, and a contact channel. Add or extend tests to cover the v2 building extension, v2 404, the v1 contract and OpenAPI deprecation.
 
 ## Finish and reflect
 
 ### Core completion checklist
 
-- [ ] I completed the guided walkthrough and explained its result.
-- [ ] I completed and checked the guided application.
-- [ ] I completed the supported practice and its checkpoint.
-- [ ] I completed the partially independent task against its acceptance criteria.
-- [ ] I can explain *why* the final result works.
+- [ ] Existing v1 URL, exact response and tests still pass.
+- [ ] v2 maps both availability states and shows the chosen building behaviour.
+- [ ] OpenAPI lists both versions and marks v1 deprecated.
+- [ ] One shared lookup and repository serve both versions. No old route or schema remains active.
+- [ ] The changelog explains how to migrate. Commit and explain one decision to a peer or tutor.
 
-**Keep as evidence:** [Specify files, test results, short written explanation
-or Git commits to retain. Only ask for a screenshot if it adds value.]
+Run `python -m pytest -q`. Save your passing versioned baseline for Exercise 2.
 
-**Save your work:** [Provide the verified Git commit/push instructions or
-another appropriate way to retain the exercise artefacts.]
+```sh
+git add -A -- app tests CHANGELOG.md
+git diff --staged
+git commit -m "Add v2 while preserving the room API contract"
+```
 
-**Reflection (2–3 sentences):** [Ask what was learned, what evidence supports
-success and which choice or trade-off mattered.]
+Review the diff before committing. Keep the commit SHA, test results and migration note for review. In two or three sentences, explain how you represented an unknown building and which test gives you confidence that the older clients can continue working.
 
 ## If you get stuck
 
 ### Progressive hints
 
-<details>
-<summary>Hint 1 — Recall the concept</summary>
-
-[Point to the relevant idea from the key explanation or Part 1, without
-providing the answer.]
-
-</details>
-
-<details>
-<summary>Hint 2 — Narrow the investigation</summary>
-
-[Suggest the relevant file, condition, output or test to inspect.]
-
-</details>
-
-<details>
-<summary>Hint 3 — More specific guidance</summary>
-
-[Give a bounded clue or intermediate step without supplying the complete
-Part 4 implementation.]
-
-</details>
+1. Check the composed path before opening the response code.
+2. Use the v1 response model and exact-response test as a pattern for a new, separate v2 model and test.
+3. A `deprecated=True` decorator option affects OpenAPI. Check the `get` operation under the exact path.
+4. The repository already exposes building. Decide where that internal field becomes public.
 
 ### Troubleshooting and recovery
 
-| Problem or symptom | What to check | Safe next step |
-| --- | --- | --- |
-| [Common problem 1] | [Relevant evidence to inspect] | [Non-destructive recovery action] |
-| [Common problem 2] | [Relevant evidence to inspect] | [Non-destructive recovery action] |
-
-**Restart or retry:** [Explain how to get back to the known starting state
-without discarding other work. Warn before any destructive command.]
-
-**Minimum catch-up route:** [Identify the smallest set of actions and checks
-that lets a learner rejoin the core task without skipping the main outcome.]
-
-**Accessibility or environment alternative:** [Provide an equivalent route
-if a particular interface or service is unavailable, where practical.]
+A 422 on a URL with a placeholder usually indicates an invalid path value. A 404 for room 12 after a move often means the router was omitted or the prefix was repeated. A response validation error points to a mismatch between the returned data and the response model. Compare with the last passing commit before editing the tests. If time runs out, ask the tutor for the CI checkpoint after attempting the independent task.
 
 ## Optional extension
 
-[Add one worthwhile challenge that builds on the core technique. State the
-expected outcome and how students can check it. Make clear that it is not
-required for completion.]
+Write one test that checks both versions return the same capacity for the same room. Explain which part of the behaviour it protects.
 
 ## What comes next?
 
-[One or two sentences connecting this exercise to the next lab or concept.]
+Use your working versioned project or the tutor-issued checkpoint in [Exercise 2](exercise-2.md).
 
----
-
-> **AI use:** Follow the module's current GenAI guidance and the lab's
-> [Copilot instructions](.github/copilot-instructions.md). An exercise template
-> does not grant permission to have AI complete student implementation work.
-> Do not share credentials, tokens or personal data with AI tools.
+> **AI use** Follow the [lab’s Copilot instructions](.github/copilot-instructions.md) and your module’s guidance. Use the tutor for explanations and troubleshooting. Design your changes and write the application implementation yourself. Keep credentials and personal data out of prompts.
